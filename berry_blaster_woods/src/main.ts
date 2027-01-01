@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAudio } from '@pillowfort/web-kit/audio';
-import { loadState, saveState, setTouchControls } from '@pillowfort/web-kit/platform';
+import { loadState, saveState } from '@pillowfort/web-kit/platform';
 import {
   ACORN_SHIELD_MAX,
   ALLY_COUNT_DEFAULT,
@@ -722,113 +722,99 @@ async function boot(): Promise<void> {
     }
   }
 
-  const touchAimZone = document.getElementById('touch-aim-zone') as HTMLDivElement | null;
-  const mobileActionControls = document.getElementById('mobile-action-controls') as HTMLDivElement | null;
+  const touchMoveStick = document.getElementById('touch-move-stick') as HTMLDivElement | null;
+  const touchMoveKnob = document.getElementById('touch-move-knob') as HTMLDivElement | null;
+  const touchAimStick = document.getElementById('touch-aim-stick') as HTMLDivElement | null;
+  const touchAimKnob = document.getElementById('touch-aim-knob') as HTMLDivElement | null;
   const btnTouchFire = document.getElementById('btn-touch-fire') as HTMLButtonElement | null;
   const btnTouchJump = document.getElementById('btn-touch-jump') as HTMLButtonElement | null;
   const btnTouchReload = document.getElementById('btn-touch-reload') as HTMLButtonElement | null;
 
-  const AIM_DRAG_THRESHOLD_PX = 10;
-  const HOLD_FIRE_DELAY_MS = 190;
-  let aimPointerId: number | null = null;
-  let aimStartX = 0;
-  let aimStartY = 0;
-  let aimLastX = 0;
-  let aimLastY = 0;
-  let aimDragged = false;
-  let aimDownTime = 0;
+  const MOVE_STICK_DEADZONE = 0.1;
+  let moveStickPointerId: number | null = null;
+  let moveStickX = 0; // Normalized [-1, 1]
+  let moveStickY = 0; // Normalized [-1, 1]
 
+  const AIM_STICK_DEADZONE = 0.08;
+  const AIM_STICK_YAW_SPEED = 2.5;
+  const AIM_STICK_PITCH_SPEED = 1.85;
+  let aimStickPointerId: number | null = null;
+  let aimStickX = 0; // Normalized [-1, 1]
+  let aimStickY = 0; // Normalized [-1, 1]
+  let aimStickTapShootArmed = false;
+  let lastAimStickTouchMs = -Infinity;
   let firePointerId: number | null = null;
-  let fireStartX = 0;
-  let fireStartY = 0;
-  let fireLastX = 0;
-  let fireLastY = 0;
-  let fireDragMode = false;
-  let fireHasShot = false;
-  let holdFireTimer: number | null = null;
-  let tapFlashTimer: number | null = null;
 
-  let clusterAnchorX = 0;
-  let clusterAnchorY = 0;
-  let clusterInitialized = false;
+  function updateStickVisual(knob: HTMLDivElement | null, nx: number, ny: number, maxTravelPx: number): void {
+    if (!knob) return;
+    const tx = nx * maxTravelPx;
+    const ty = ny * maxTravelPx;
+    knob.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+  }
 
-  function clampClusterPosition(rawX: number, rawY: number): { x: number; y: number } {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const minX = Math.min(w - 54, Math.max(124, w * 0.44));
-    const maxX = Math.max(minX, w - 52);
-    const minY = Math.min(h - 56, 174);
-    const maxY = Math.max(minY, h - 56);
+  function computeStickAxes(
+    stick: HTMLDivElement,
+    knob: HTMLDivElement | null,
+    clientX: number,
+    clientY: number
+  ): { nx: number; ny: number; maxTravel: number } {
+    const rect = stick.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const knobRadius = knob ? knob.offsetWidth * 0.5 : 22;
+    const maxTravel = Math.max(18, rect.width * 0.5 - knobRadius * 0.65);
+
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(dist, maxTravel);
+    const scale = dist > 1e-4 ? clampedDist / dist : 0;
+
     return {
-      x: Math.max(minX, Math.min(maxX, rawX)),
-      y: Math.max(minY, Math.min(maxY, rawY)),
+      nx: (dx * scale) / maxTravel,
+      ny: (dy * scale) / maxTravel,
+      maxTravel,
     };
   }
 
-  function positionMobileCluster(x: number, y: number, immediate = false): void {
-    const clamped = clampClusterPosition(x, y);
-    clusterAnchorX = clamped.x;
-    clusterAnchorY = clamped.y;
-    clusterInitialized = true;
-    if (!mobileActionControls) return;
-    if (immediate) {
-      mobileActionControls.style.transition = 'none';
-      mobileActionControls.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`;
-      // Force reflow so subsequent moves animate smoothly
-      void mobileActionControls.offsetWidth;
-      mobileActionControls.style.transition = '';
-    } else {
-      mobileActionControls.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`;
-    }
+  function updateMoveStickFromPointer(clientX: number, clientY: number): void {
+    if (!touchMoveStick) return;
+    const { nx, ny, maxTravel } = computeStickAxes(touchMoveStick, touchMoveKnob, clientX, clientY);
+    moveStickX = nx;
+    moveStickY = ny;
+    updateStickVisual(touchMoveKnob, moveStickX, moveStickY, maxTravel);
   }
 
-  function resetMobileClusterToDefault(immediate = true): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const defaultX = w - 66;
-    const defaultY = Math.min(h - 70, h * 0.72);
-    positionMobileCluster(defaultX, defaultY, immediate);
+  function resetMoveStick(): void {
+    moveStickPointerId = null;
+    moveStickX = 0;
+    moveStickY = 0;
+    touchMoveStick?.classList.remove('active');
+    updateStickVisual(touchMoveKnob, 0, 0, 0);
   }
 
-  function clearHoldFireTimer(): void {
-    if (holdFireTimer !== null) {
-      window.clearTimeout(holdFireTimer);
-      holdFireTimer = null;
-    }
+  function updateAimStickFromPointer(clientX: number, clientY: number): void {
+    if (!touchAimStick) return;
+    const { nx, ny, maxTravel } = computeStickAxes(touchAimStick, touchAimKnob, clientX, clientY);
+    aimStickX = nx;
+    aimStickY = ny;
+    updateStickVisual(touchAimKnob, aimStickX, aimStickY, maxTravel);
   }
 
-  function flashFireButton(): void {
-    if (!btnTouchFire) return;
-    btnTouchFire.classList.add('active');
-    if (tapFlashTimer !== null) window.clearTimeout(tapFlashTimer);
-    tapFlashTimer = window.setTimeout(() => {
-      tapFlashTimer = null;
-      if (firePointerId === null) {
-        btnTouchFire.classList.remove('active');
-      }
-    }, 110);
-  }
-
-  function applyTouchLook(dx: number, dy: number): void {
-    if (state.screen !== 'playing') return;
-    state.player.yaw -= dx * 0.0055 * mouseSensitivity;
-    state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0045 * mouseSensitivity));
+  function resetAimStick(): void {
+    aimStickPointerId = null;
+    aimStickX = 0;
+    aimStickY = 0;
+    touchAimStick?.classList.remove('active');
+    updateStickVisual(touchAimKnob, 0, 0, 0);
   }
 
   function resetTouchActionState(): void {
     touchFireHeld = false;
     touchJumpHeld = false;
-    aimPointerId = null;
-    aimDragged = false;
     firePointerId = null;
-    fireDragMode = false;
-    fireHasShot = false;
-    clearHoldFireTimer();
-    if (tapFlashTimer !== null) {
-      window.clearTimeout(tapFlashTimer);
-      tapFlashTimer = null;
-    }
-    mobileActionControls?.classList.remove('aiming');
+    resetMoveStick();
+    resetAimStick();
     btnTouchFire?.classList.remove('active');
     btnTouchJump?.classList.remove('active');
     btnTouchReload?.classList.remove('active');
@@ -838,18 +824,9 @@ async function boot(): Promise<void> {
     if (!active) {
       resetTouchActionState();
       document.body.classList.remove('mobile-controls-active');
-      setTouchControls(null);
       return;
     }
     document.body.classList.toggle('mobile-controls-active', isTouchDevice);
-    if (!clusterInitialized) {
-      resetMobileClusterToDefault(true);
-    } else {
-      positionMobileCluster(clusterAnchorX, clusterAnchorY, true);
-    }
-    setTouchControls({
-      dpad: 'wasd',
-    });
   }
 
   function setTeamCounts(allies: number, enemies: number): void {
@@ -916,6 +893,7 @@ async function boot(): Promise<void> {
     state.radarVisibleCount = 0;
     mouseDragging = false;
     autoJumpCooldown = 0;
+    aimStickTapShootArmed = false;
     resetTouchActionState();
 
     const spawnZ = mode === 'squad' ? PLAYER_SPAWN_Z + 2 : PLAYER_SPAWN_Z;
@@ -950,6 +928,7 @@ async function boot(): Promise<void> {
     state.screen = 'gameover';
     state.outcome = outcome;
     mouseDragging = false;
+    aimStickTapShootArmed = false;
     blasterPivot.visible = false;
     applyMobileTouchControls(false);
     if (document.pointerLockElement === canvas) {
@@ -993,6 +972,7 @@ async function boot(): Promise<void> {
   function returnToMenu(): void {
     state.screen = 'title';
     mouseDragging = false;
+    aimStickTapShootArmed = false;
     blasterPivot.visible = false;
     applyMobileTouchControls(false);
     if (document.pointerLockElement === canvas) {
@@ -1233,17 +1213,14 @@ async function boot(): Promise<void> {
         isTouchDevice = true;
         if (state.screen === 'playing') {
           document.body.classList.add('mobile-controls-active');
-          if (!clusterInitialized) {
-            resetMobileClusterToDefault(true);
-          }
         }
       }
     },
     { passive: true }
   );
 
-  // Stop touch propagation on custom mobile zones/buttons so canvas/gamepad listeners never double-fire
-  for (const el of [touchAimZone, btnTouchFire, btnTouchJump, btnTouchReload]) {
+  // Stop touch propagation on custom mobile sticks/buttons so canvas listeners never double-fire
+  for (const el of [touchMoveStick, touchAimStick, btnTouchFire, btnTouchJump, btnTouchReload]) {
     if (!el) continue;
     for (const evtName of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
       el.addEventListener(evtName, (e) => {
@@ -1252,71 +1229,87 @@ async function boot(): Promise<void> {
     }
   }
 
-  // Right-thumb aim zone: immediately moves the Shoot/Jump cluster under the thumb on aim start,
-  // dragging ONLY aims (never fires), and quick tap shoots right where the thumb landed!
-  if (touchAimZone) {
-    touchAimZone.addEventListener('pointerdown', (e) => {
-      if (state.screen !== 'playing' || aimPointerId !== null) return;
+  // Fixed left-thumb move joystick: stays anchored bottom-left at the exact same height as the right aim stick.
+  if (touchMoveStick) {
+    touchMoveStick.addEventListener('pointerdown', (e) => {
+      if (state.screen !== 'playing' || moveStickPointerId !== null) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       unlockAndPlayBgm();
-      aimPointerId = e.pointerId;
-      aimStartX = e.clientX;
-      aimStartY = e.clientY;
-      aimLastX = e.clientX;
-      aimLastY = e.clientY;
-      aimDragged = false;
-      aimDownTime = performance.now();
-      positionMobileCluster(e.clientX, e.clientY, false);
+      moveStickPointerId = e.pointerId;
+      touchMoveStick.classList.add('active');
+      updateMoveStickFromPointer(e.clientX, e.clientY);
       try {
-        touchAimZone.setPointerCapture(e.pointerId);
+        touchMoveStick.setPointerCapture(e.pointerId);
       } catch {
         // Ignore if pointer capture is unavailable in synthetic events
       }
     });
 
-    touchAimZone.addEventListener('pointermove', (e) => {
-      if (aimPointerId !== e.pointerId || state.screen !== 'playing') return;
+    touchMoveStick.addEventListener('pointermove', (e) => {
+      if (moveStickPointerId !== e.pointerId || state.screen !== 'playing') return;
       e.preventDefault();
       e.stopPropagation();
-      const dx = e.clientX - aimLastX;
-      const dy = e.clientY - aimLastY;
-      aimLastX = e.clientX;
-      aimLastY = e.clientY;
-      if (!aimDragged && Math.hypot(e.clientX - aimStartX, e.clientY - aimStartY) > AIM_DRAG_THRESHOLD_PX) {
-        aimDragged = true;
-        mobileActionControls?.classList.add('aiming');
-      }
-      if (aimDragged) {
-        positionMobileCluster(e.clientX, e.clientY, true);
-      }
-      applyTouchLook(dx, dy);
+      updateMoveStickFromPointer(e.clientX, e.clientY);
     });
 
-    const endAimTouch = (e: PointerEvent) => {
-      if (aimPointerId !== e.pointerId) return;
+    const endMoveStick = (e: PointerEvent) => {
+      if (moveStickPointerId !== e.pointerId) return;
       e.stopPropagation();
-      const wasDragged = aimDragged;
-      const elapsedMs = performance.now() - aimDownTime;
-      aimPointerId = null;
-      aimDragged = false;
-      mobileActionControls?.classList.remove('aiming');
-
-      if (e.type === 'pointerup' && state.screen === 'playing') {
-        positionMobileCluster(e.clientX, e.clientY, false);
-        // Quick tap on right side shoots AND keeps the Shoot/Jump cluster right under the thumb
-        if (!wasDragged && elapsedMs < 280) {
-          firePlayerBlaster();
-          flashFireButton();
-        }
-      }
+      resetMoveStick();
     };
-    touchAimZone.addEventListener('pointerup', endAimTouch);
-    touchAimZone.addEventListener('pointercancel', endAimTouch);
-    touchAimZone.addEventListener('lostpointercapture', endAimTouch);
+    touchMoveStick.addEventListener('pointerup', endMoveStick);
+    touchMoveStick.addEventListener('pointercancel', endMoveStick);
+    touchMoveStick.addEventListener('lostpointercapture', endMoveStick);
   }
 
-  // Floating BLAST button: tap to shoot (or hold still to fire steadily); dragging from it aims ONLY without firing!
+  // Fixed right-thumb aim joystick: stays anchored bottom-right; holding off-center smoothly rotates camera.
+  // First touch primes the stick without shooting; after moving or touching once, subsequent taps also fire a shot.
+  if (touchAimStick) {
+    touchAimStick.addEventListener('pointerdown', (e) => {
+      if (state.screen !== 'playing' || aimStickPointerId !== null) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const now = performance.now();
+      if (e.pointerType === 'mouse' && now - lastAimStickTouchMs < 450) return;
+      if (e.pointerType === 'touch') lastAimStickTouchMs = now;
+      e.preventDefault();
+      e.stopPropagation();
+      unlockAndPlayBgm();
+      aimStickPointerId = e.pointerId;
+      touchAimStick.classList.add('active');
+      updateAimStickFromPointer(e.clientX, e.clientY);
+      if (aimStickTapShootArmed) {
+        firePlayerBlaster();
+      } else {
+        aimStickTapShootArmed = true;
+      }
+      try {
+        touchAimStick.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable in synthetic events
+      }
+    });
+
+    touchAimStick.addEventListener('pointermove', (e) => {
+      if (aimStickPointerId !== e.pointerId || state.screen !== 'playing') return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateAimStickFromPointer(e.clientX, e.clientY);
+    });
+
+    const endAimStick = (e: PointerEvent) => {
+      if (aimStickPointerId !== e.pointerId) return;
+      if (e.pointerType === 'touch') lastAimStickTouchMs = performance.now();
+      e.stopPropagation();
+      resetAimStick();
+    };
+    touchAimStick.addEventListener('pointerup', endAimStick);
+    touchAimStick.addEventListener('pointercancel', endAimStick);
+    touchAimStick.addEventListener('lostpointercapture', endAimStick);
+  }
+
+  // Fixed BLAST button: tap for instant shot, hold for continuous firing
   if (btnTouchFire) {
     btnTouchFire.addEventListener('pointerdown', (e) => {
       if (state.screen !== 'playing' || firePointerId !== null) return;
@@ -1324,72 +1317,22 @@ async function boot(): Promise<void> {
       e.stopPropagation();
       unlockAndPlayBgm();
       firePointerId = e.pointerId;
-      fireStartX = e.clientX;
-      fireStartY = e.clientY;
-      fireLastX = e.clientX;
-      fireLastY = e.clientY;
-      fireDragMode = false;
-      fireHasShot = false;
-      touchFireHeld = false;
+      touchFireHeld = true;
       btnTouchFire.classList.add('active');
+      firePlayerBlaster();
       try {
         btnTouchFire.setPointerCapture(e.pointerId);
       } catch {
         // Ignore if pointer capture is unavailable in synthetic events
-      }
-      clearHoldFireTimer();
-      holdFireTimer = window.setTimeout(() => {
-        holdFireTimer = null;
-        if (firePointerId === e.pointerId && !fireDragMode && state.screen === 'playing') {
-          touchFireHeld = true;
-          fireHasShot = true;
-          firePlayerBlaster();
-        }
-      }, HOLD_FIRE_DELAY_MS);
-    });
-
-    btnTouchFire.addEventListener('pointermove', (e) => {
-      if (firePointerId !== e.pointerId || state.screen !== 'playing') return;
-      e.preventDefault();
-      e.stopPropagation();
-      const dx = e.clientX - fireLastX;
-      const dy = e.clientY - fireLastY;
-      fireLastX = e.clientX;
-      fireLastY = e.clientY;
-      if (!fireDragMode && Math.hypot(e.clientX - fireStartX, e.clientY - fireStartY) > AIM_DRAG_THRESHOLD_PX) {
-        fireDragMode = true;
-        clearHoldFireTimer();
-        touchFireHeld = false;
-        btnTouchFire.classList.remove('active');
-        mobileActionControls?.classList.add('aiming');
-      }
-      if (fireDragMode) {
-        positionMobileCluster(e.clientX, e.clientY, true);
-        applyTouchLook(dx, dy);
       }
     });
 
     const endFireTouch = (e: PointerEvent) => {
       if (firePointerId !== e.pointerId) return;
       e.stopPropagation();
-      const wasDragging = fireDragMode;
-      const alreadyShot = fireHasShot;
       firePointerId = null;
-      fireDragMode = false;
-      fireHasShot = false;
-      clearHoldFireTimer();
       touchFireHeld = false;
       btnTouchFire.classList.remove('active');
-      mobileActionControls?.classList.remove('aiming');
-
-      if (e.type === 'pointerup' && state.screen === 'playing') {
-        if (wasDragging) {
-          positionMobileCluster(e.clientX, e.clientY, false);
-        } else if (!alreadyShot) {
-          firePlayerBlaster();
-          flashFireButton();
-        }
-      }
     };
     btnTouchFire.addEventListener('pointerup', endFireTouch);
     btnTouchFire.addEventListener('pointercancel', endFireTouch);
@@ -1464,9 +1407,6 @@ async function boot(): Promise<void> {
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (clusterInitialized) {
-      positionMobileCluster(clusterAnchorX, clusterAnchorY, true);
-    }
   };
   window.addEventListener('resize', onResize);
 
@@ -1544,18 +1484,38 @@ async function boot(): Promise<void> {
       }
     }
 
-    // Continuous firing while holding the mobile drag-to-aim Fire button
+    // Continuous firing while holding the fixed mobile BLAST button
     if (touchFireHeld) {
       firePlayerBlaster();
     }
 
-    // Read Keyboard + Hardware Gamepad axes
+    // Smooth camera rotation from the fixed right-thumb aim joystick (scaled by sensitivity)
+    const stickMag = Math.hypot(aimStickX, aimStickY);
+    if (stickMag > AIM_STICK_DEADZONE) {
+      const normMag = Math.min(1, (stickMag - AIM_STICK_DEADZONE) / (1 - AIM_STICK_DEADZONE));
+      const curved = normMag * (0.45 + 0.55 * normMag);
+      const dirX = aimStickX / stickMag;
+      const dirY = aimStickY / stickMag;
+      state.player.yaw -= dirX * curved * dt * AIM_STICK_YAW_SPEED * mouseSensitivity;
+      state.player.pitch = Math.max(
+        -1.15,
+        Math.min(1.15, state.player.pitch - dirY * curved * dt * AIM_STICK_PITCH_SPEED * mouseSensitivity)
+      );
+    }
+
+    // Read Keyboard + Mobile Left Move Joystick + Hardware Gamepad axes
     let moveForward = 0;
     let moveRight = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) moveRight += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) moveRight -= 1;
+    const moveMag = Math.hypot(moveStickX, moveStickY);
+    if (moveMag > MOVE_STICK_DEADZONE) {
+      const normMove = Math.min(1, (moveMag - MOVE_STICK_DEADZONE) / (1 - MOVE_STICK_DEADZONE));
+      moveRight += (moveStickX / moveMag) * normMove;
+      moveForward -= (moveStickY / moveMag) * normMove;
+    }
     let wantJump = keys.has('Space') || touchJumpHeld;
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -1573,6 +1533,9 @@ async function boot(): Promise<void> {
     }
 
     const len = Math.hypot(moveForward, moveRight);
+    if (len > 0.05) {
+      aimStickTapShootArmed = true;
+    }
     if (len > 1) {
       moveForward /= len;
       moveRight /= len;

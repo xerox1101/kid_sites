@@ -321,7 +321,7 @@ export class GameUI {
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
     if (isTouch) {
       this.controlsHint.textContent =
-        'Left Pad: Move • Touch/Drag Right to Aim (Buttons Follow Thumb!) • Tap BLAST to Shoot';
+        'Left Stick: Move • Right Stick: Aim & Tap to Shoot • BLAST: Rapid Fire • Walk Into Nodes to Refill!';
       document.querySelectorAll<HTMLElement>('.sens-title').forEach((el) => {
         el.textContent = '🎯 Aim Speed';
       });

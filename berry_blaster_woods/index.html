@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="pillowfort:mobile-ready" content="any">
   <title>Berry Blaster Woods</title>
-  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  
   <script type="importmap">
   {"imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
@@ -972,23 +972,6 @@
       #toast-banner { top: 15%; font-size: clamp(15px, 2.6vw, 20px); max-width: min(54vw, 420px); }
     }
     @media (pointer: coarse) {
-      /* Keep bottom HUD compact in the bottom-center safe strip between left D-pad & right buttons */
-      .hud-bottom {
-        align-items: flex-end;
-        justify-content: center;
-        gap: 8px;
-        margin-bottom: 2px;
-        padding: 0 112px;
-      }
-      .health-panel, .ammo-panel {
-        min-width: 128px;
-        padding: 5px 9px;
-        border-radius: 14px;
-      }
-      .panel-label { font-size: 11px; gap: 6px; margin-bottom: 3px; white-space: nowrap; }
-      .bar-track { height: 10px; }
-      .ammo-big { font-size: 19px; }
-      .ammo-sub { font-size: 11px; white-space: nowrap; }
       .hud-top {
         padding-left: 48px;
       }
@@ -997,44 +980,82 @@
         height: 44px;
       }
       #radar-canvas {
-        width: 86px;
-        height: 86px;
+        width: 82px;
+        height: 82px;
       }
       .radar-label {
         font-size: 10px;
         padding: 1px 7px;
       }
     }
-    @media (pointer: coarse) and (max-width: 520px) {
-      .hud-bottom {
+    @media (pointer: coarse) and (max-height: 520px) {
+      #radar-wrap {
+        top: max(56px, calc(env(safe-area-inset-top) + 50px));
+        right: max(10px, env(safe-area-inset-right));
+      }
+      #radar-canvas {
+        width: 68px;
+        height: 68px;
+      }
+      .radar-label {
+        font-size: 9.5px;
+        padding: 1px 6px;
+      }
+    }
+    /* Keep bottom HUD compact in the bottom-center safe strip between left movement stick & right aim stick */
+    body.mobile-controls-active .hud-bottom {
+      align-items: flex-end;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 2px;
+      padding: 0 186px 0 144px;
+    }
+    body.mobile-controls-active .health-panel,
+    body.mobile-controls-active .ammo-panel {
+      min-width: 124px;
+      padding: 5px 9px;
+      border-radius: 14px;
+    }
+    body.mobile-controls-active .panel-label { font-size: 11px; gap: 6px; margin-bottom: 3px; white-space: nowrap; }
+    body.mobile-controls-active .bar-track { height: 10px; }
+    body.mobile-controls-active .ammo-big { font-size: 19px; }
+    body.mobile-controls-active .ammo-sub { font-size: 11px; white-space: nowrap; }
+
+    @media (max-width: 520px) {
+      /* Portrait phone: stack Ranger Energy & Ammo cleanly above the left movement stick, clear of right aim stick & buttons */
+      body.mobile-controls-active .hud-bottom {
         flex-direction: column;
         align-items: stretch;
         justify-content: flex-end;
         gap: 5px;
-        width: min(226px, calc(100% - 132px));
-        margin-left: auto;
-        margin-bottom: 0;
+        width: min(204px, calc(100% - 164px));
+        margin-left: 0;
+        margin-right: auto;
+        margin-bottom: 146px;
         padding: 0;
       }
-      .health-panel, .ammo-panel {
+      body.mobile-controls-active .health-panel,
+      body.mobile-controls-active .ammo-panel {
         flex: none;
         width: 100%;
         min-width: 0;
         padding: 5px 9px;
         border-radius: 13px;
       }
-      .panel-label {
+      body.mobile-controls-active .panel-label {
         font-size: 10.5px;
         gap: 6px;
         margin-bottom: 3px;
       }
-      .panel-label > span:last-child {
+      body.mobile-controls-active .panel-label > span:last-child {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .bar-track { height: 9px; }
-      .ammo-big { font-size: 18px; }
-      .ammo-sub { font-size: 11px; }
+      body.mobile-controls-active .bar-track { height: 9px; }
+      body.mobile-controls-active .ammo-big { font-size: 18px; }
+      body.mobile-controls-active .ammo-sub { font-size: 11px; }
+    }
+    @media (pointer: coarse) and (max-width: 520px) {
       .hud-pill {
         padding: 4px 6px;
         gap: 3px;
@@ -1046,52 +1067,115 @@
       }
     }
 
-    /* ================== MOBILE RIGHT-THUMB AIM ZONE & FLOATING ACTION CLUSTER ================== */
-    #touch-aim-zone {
-      position: fixed;
-      left: 38%;
-      right: 0;
-      top: max(68px, calc(env(safe-area-inset-top) + 58px));
-      bottom: 0;
-      z-index: 9998;
-      pointer-events: auto;
-      touch-action: none;
-      display: none;
-    }
-
-    body.mobile-controls-active #touch-aim-zone {
-      display: block;
-    }
-
+    /* ================== MOBILE FIXED DUAL JOYSTICKS & ACTION BUTTONS ================== */
     #mobile-action-controls {
       position: fixed;
-      left: 0;
-      top: 0;
-      width: 0;
-      height: 0;
+      inset: 0;
       z-index: 10000;
       pointer-events: none;
       display: none;
       touch-action: none;
-      overflow: visible;
-      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
-      will-change: transform, opacity;
     }
 
     body.mobile-controls-active #mobile-action-controls {
       display: block;
-      opacity: 0.82;
     }
 
-    #mobile-action-controls.aiming {
-      opacity: 0.28;
+    /* Fixed left-thumb move & right-thumb aim joysticks share exact height, size, and safe-area offset */
+    .touch-joystick {
+      position: fixed;
+      bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, rgba(28, 66, 38, 0.56), rgba(10, 26, 16, 0.76));
+      border: 2.5px solid rgba(255, 224, 125, 0.72);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), inset 0 0 14px rgba(255, 232, 140, 0.16);
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.1s ease, box-shadow 0.1s ease;
     }
-    #mobile-action-controls.aiming .touch-action-btn {
+
+    #touch-move-stick {
+      left: max(16px, calc(env(safe-area-inset-left) + 12px));
+    }
+
+    #touch-aim-stick {
+      right: max(16px, calc(env(safe-area-inset-right) + 12px));
+    }
+
+    .touch-joystick::before {
+      content: '';
+      position: absolute;
+      inset: 14px;
+      border-radius: 50%;
+      border: 1.5px dashed rgba(255, 240, 180, 0.28);
       pointer-events: none;
     }
 
-    .touch-action-btn {
+    .touch-joystick.active {
+      border-color: #ffe866;
+      box-shadow: 0 0 0 4px rgba(255, 232, 102, 0.26), 0 8px 22px rgba(0, 0, 0, 0.48);
+    }
+
+    .joystick-label {
       position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Lilita One', cursive;
+      font-size: 10px;
+      letter-spacing: 0.7px;
+      color: rgba(255, 243, 184, 0.78);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+    }
+
+    .touch-joystick-knob {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 246, 198, 0.96), rgba(235, 176, 56, 0.92));
+      border: 2.5px solid #fff8dc;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      line-height: 1;
+      pointer-events: none;
+      will-change: transform;
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #touch-move-knob {
+      background: radial-gradient(circle at 35% 30%, rgba(226, 255, 224, 0.96), rgba(92, 202, 114, 0.92));
+      border-color: #eaffea;
+      color: #154222;
+      font-weight: 700;
+    }
+
+    .touch-joystick.active .touch-joystick-knob {
+      transition: none;
+    }
+
+    #touch-move-stick.active #touch-move-knob {
+      background: radial-gradient(circle at 35% 30%, #eaffea, #57d674);
+    }
+
+    #touch-aim-stick.active #touch-aim-knob {
+      background: radial-gradient(circle at 35% 30%, #fffbe0, #ffbe3b);
+    }
+
+    .touch-action-btn {
+      position: fixed;
       pointer-events: auto;
       touch-action: none;
       user-select: none;
@@ -1112,22 +1196,22 @@
     }
 
     #btn-touch-fire {
-      left: -40px;
-      top: -40px;
-      width: 80px;
-      height: 80px;
+      right: max(18px, calc(env(safe-area-inset-right) + 14px));
+      bottom: max(136px, calc(env(safe-area-inset-bottom) + 130px));
+      width: 70px;
+      height: 70px;
       border: 3px solid rgba(255, 243, 176, 0.92);
-      background: radial-gradient(circle at 35% 30%, rgba(255, 108, 124, 0.92), rgba(210, 34, 62, 0.92));
+      background: radial-gradient(circle at 35% 30%, rgba(255, 108, 124, 0.94), rgba(210, 34, 62, 0.94));
     }
 
     #btn-touch-fire.active {
-      transform: scale(1.08);
+      transform: scale(0.94);
       border-color: #ffe866;
       box-shadow: 0 0 0 5px rgba(255, 232, 102, 0.35), 0 8px 20px rgba(0, 0, 0, 0.48);
     }
 
     .touch-fire-icon {
-      font-size: 24px;
+      font-size: 23px;
       line-height: 1;
     }
     .touch-fire-label {
@@ -1135,31 +1219,23 @@
       letter-spacing: 0.5px;
       line-height: 1;
     }
-    .touch-fire-sub {
-      font-family: 'Varela Round', sans-serif;
-      font-size: 9px;
-      color: #fff3b8;
-      letter-spacing: 0.3px;
-      line-height: 1;
-      opacity: 0.92;
-    }
 
     #btn-touch-jump {
-      left: -27px;
-      top: -108px;
+      right: max(98px, calc(env(safe-area-inset-right) + 94px));
+      bottom: max(136px, calc(env(safe-area-inset-bottom) + 130px));
       width: 54px;
       height: 54px;
-      border: 2.5px solid rgba(185, 244, 158, 0.88);
-      background: linear-gradient(180deg, rgba(56, 156, 72, 0.86), rgba(26, 92, 42, 0.9));
+      border: 2.5px solid rgba(185, 244, 158, 0.9);
+      background: linear-gradient(180deg, rgba(56, 156, 72, 0.9), rgba(26, 92, 42, 0.92));
     }
 
     #btn-touch-reload {
-      left: -106px;
-      top: -26px;
-      width: 52px;
-      height: 52px;
-      border: 2.5px solid rgba(138, 236, 255, 0.88);
-      background: linear-gradient(180deg, rgba(36, 134, 162, 0.86), rgba(18, 76, 98, 0.9));
+      right: max(134px, calc(env(safe-area-inset-right) + 130px));
+      bottom: max(72px, calc(env(safe-area-inset-bottom) + 66px));
+      width: 48px;
+      height: 48px;
+      border: 2.5px solid rgba(138, 236, 255, 0.9);
+      background: linear-gradient(180deg, rgba(36, 134, 162, 0.9), rgba(18, 76, 98, 0.92));
     }
 
     #btn-touch-jump.active,
@@ -1176,6 +1252,42 @@
       font-size: 10px;
       letter-spacing: 0.3px;
       line-height: 1;
+    }
+
+    @media (max-width: 520px) {
+      .touch-joystick {
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px));
+        width: 104px;
+        height: 104px;
+      }
+      #touch-move-stick {
+        left: max(14px, calc(env(safe-area-inset-left) + 10px));
+      }
+      #touch-aim-stick {
+        right: max(14px, calc(env(safe-area-inset-right) + 10px));
+      }
+      .touch-joystick-knob {
+        width: 44px;
+        height: 44px;
+      }
+      #btn-touch-fire {
+        right: max(18px, calc(env(safe-area-inset-right) + 14px));
+        bottom: max(134px, calc(env(safe-area-inset-bottom) + 130px));
+        width: 70px;
+        height: 70px;
+      }
+      #btn-touch-jump {
+        right: max(98px, calc(env(safe-area-inset-right) + 94px));
+        bottom: max(134px, calc(env(safe-area-inset-bottom) + 130px));
+        width: 52px;
+        height: 52px;
+      }
+      #btn-touch-reload {
+        right: max(100px, calc(env(safe-area-inset-right) + 96px));
+        bottom: max(196px, calc(env(safe-area-inset-bottom) + 192px));
+        width: 46px;
+        height: 46px;
+      }
     }
   </style>
 </head>
@@ -1331,9 +1443,16 @@
       </div>
     </div>
 
-    <!-- MOBILE RIGHT-THUMB AIM ZONE & FLOATING ACTION CLUSTER -->
-    <div id="touch-aim-zone" aria-label="Drag to aim camera"></div>
-    <div id="mobile-action-controls" aria-label="Mobile action controls">
+    <!-- MOBILE FIXED DUAL JOYSTICKS & ACTION BUTTONS -->
+    <div id="mobile-action-controls" aria-label="Mobile move, aim, and action controls">
+      <div id="touch-move-stick" class="touch-joystick" role="slider" aria-label="Left move joystick">
+        <div id="touch-move-knob" class="touch-joystick-knob" aria-hidden="true">✥</div>
+        <span class="joystick-label" aria-hidden="true">MOVE</span>
+      </div>
+      <div id="touch-aim-stick" class="touch-joystick" role="slider" aria-label="Right aim joystick, tap to shoot">
+        <div id="touch-aim-knob" class="touch-joystick-knob" aria-hidden="true">🎯</div>
+        <span class="joystick-label" aria-hidden="true">AIM</span>
+      </div>
       <button type="button" id="btn-touch-jump" class="touch-action-btn" aria-label="Jump">
         <span class="touch-sec-icon">⬆️</span>
         <span class="touch-sec-label">JUMP</span>
@@ -1342,10 +1461,9 @@
         <span class="touch-sec-icon">🔄</span>
         <span class="touch-sec-label">RELOAD</span>
       </button>
-      <button type="button" id="btn-touch-fire" class="touch-action-btn" aria-label="Tap to shoot or drag to aim">
+      <button type="button" id="btn-touch-fire" class="touch-action-btn" aria-label="Tap or hold to shoot">
         <span class="touch-fire-icon">🍓</span>
         <span class="touch-fire-label">BLAST</span>
-        <span class="touch-fire-sub">TAP</span>
       </button>
     </div>
 
