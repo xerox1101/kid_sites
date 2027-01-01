@@ -1,0 +1,1405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>Berry Blaster Woods</title>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+  <style>
+    @font-face {
+      font-family: 'Lilita One';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Varela Round';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #4e9a51;
+      font-family: 'Varela Round', sans-serif;
+      color: #fffef7;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* Fullscreen UI root */
+    #ui-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hidden { display: none !important; }
+
+    /* ================== TITLE OVERLAY ================== */
+    #title-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: radial-gradient(circle at 50% 42%, rgba(16, 42, 24, 0.22), rgba(10, 26, 16, 0.62));
+      pointer-events: auto;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .title-card {
+      width: min(760px, 96vw);
+      background: rgba(24, 52, 30, 0.84);
+      border: 3px solid #ffe07d;
+      border-radius: 26px;
+      padding: 18px 22px 20px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .game-title {
+      margin: 0;
+      font-family: 'Lilita One', cursive;
+      font-size: clamp(32px, 6vw, 56px);
+      line-height: 1.02;
+      text-align: center;
+      color: #fff6d6;
+      text-shadow: 0 4px 0 #c92a42, 0 7px 14px rgba(0, 0, 0, 0.55);
+      letter-spacing: 1px;
+    }
+
+    .game-subtitle {
+      margin: 0;
+      font-size: clamp(13px, 2vw, 16px);
+      text-align: center;
+      color: #e4f9d8;
+      max-width: 580px;
+      line-height: 1.35;
+    }
+
+    .biome-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+
+    .biome-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(12, 30, 22, 0.8);
+      border: 2px solid rgba(255, 240, 180, 0.35);
+      border-radius: 16px;
+      padding: 8px 6px;
+      color: #fffef7;
+      font-family: 'Varela Round', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+      min-height: 44px;
+    }
+
+    .biome-btn:hover { transform: translateY(-2px); border-color: #ffe07d; }
+    .biome-btn.selected {
+      background: linear-gradient(180deg, rgba(52, 134, 152, 0.92), rgba(24, 78, 96, 0.95));
+      border-color: #ffea75;
+      box-shadow: 0 0 0 2px rgba(255, 234, 117, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    .biome-icon { font-size: 22px; line-height: 1; }
+    .biome-name {
+      font-family: 'Lilita One', cursive;
+      font-size: 15px;
+      color: #fff6d2;
+      text-align: center;
+    }
+    .biome-ammo {
+      font-size: 12px;
+      color: #d8f4ff;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+
+    .tier-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(14, 34, 20, 0.78);
+      border: 2px solid rgba(255, 240, 180, 0.35);
+      border-radius: 16px;
+      padding: 9px 8px;
+      color: #fffef7;
+      font-family: 'Varela Round', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+      min-height: 44px;
+    }
+
+    .tier-btn:hover { transform: translateY(-2px); border-color: #ffe07d; }
+    .tier-btn.selected {
+      background: linear-gradient(180deg, rgba(64, 146, 70, 0.92), rgba(32, 92, 42, 0.95));
+      border-color: #ffea75;
+      box-shadow: 0 0 0 2px rgba(255, 234, 117, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    .tier-icon { font-size: 22px; line-height: 1; }
+    .tier-name {
+      font-family: 'Lilita One', cursive;
+      font-size: 15px;
+      color: #fff5cc;
+      text-align: center;
+    }
+    .tier-meta {
+      font-size: 12px;
+      color: #d0f2c4;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    /* Always-Visible Allies & Enemies Sliders */
+    .team-sliders-box {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .team-slider-card {
+      background: rgba(10, 28, 18, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      border-radius: 16px;
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .team-slider-card.ally-card {
+      border-color: rgba(84, 232, 255, 0.65);
+      background: rgba(10, 42, 56, 0.78);
+    }
+
+    .team-slider-card.enemy-card {
+      border-color: rgba(255, 114, 96, 0.68);
+      background: rgba(56, 20, 18, 0.78);
+    }
+
+    .team-slider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .team-slider-title {
+      font-family: 'Lilita One', cursive;
+      font-size: 15px;
+      color: #fff8dc;
+      letter-spacing: 0.3px;
+    }
+
+    .team-slider-badge {
+      font-family: 'Lilita One', cursive;
+      font-size: 14px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #fff6c8;
+      white-space: nowrap;
+    }
+
+    .ally-card .team-slider-badge {
+      border-color: rgba(125, 245, 255, 0.55);
+      color: #a8f8ff;
+    }
+
+    .enemy-card .team-slider-badge {
+      border-color: rgba(255, 146, 128, 0.55);
+      color: #ffd5cc;
+    }
+
+    .team-range {
+      pointer-events: auto;
+      cursor: pointer;
+      width: 100%;
+      height: 10px;
+      margin: 2px 0 0;
+    }
+
+    .ally-card .team-range { accent-color: #38e6ff; }
+    .enemy-card .team-range { accent-color: #ff6b57; }
+
+    .title-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .btn-primary {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: 'Lilita One', cursive;
+      font-size: clamp(20px, 3.2vw, 26px);
+      letter-spacing: 0.8px;
+      padding: 12px 34px;
+      min-height: 50px;
+      border-radius: 999px;
+      border: 3px solid #fff3b0;
+      background: linear-gradient(180deg, #ff5b6e 0%, #d92644 100%);
+      color: #ffffff;
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 6px 0 #8f142a, 0 10px 20px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .btn-primary:active { transform: translateY(2px); box-shadow: 0 3px 0 #8f142a; }
+    .btn-primary:disabled {
+      opacity: 0.65;
+      cursor: wait;
+      transform: none;
+    }
+
+    .btn-secondary {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: 'Lilita One', cursive;
+      font-size: 17px;
+      padding: 10px 18px;
+      min-height: 46px;
+      border-radius: 999px;
+      border: 2px solid #b9ef9d;
+      background: rgba(24, 68, 36, 0.9);
+      color: #f3ffe9;
+      box-shadow: 0 4px 0 rgba(10, 32, 16, 0.8);
+      transition: transform 0.1s ease;
+    }
+    .btn-secondary:hover { transform: translateY(-1px); background: rgba(34, 92, 48, 0.95); }
+
+    .controls-hint {
+      font-size: 13px;
+      color: #d6f5c9;
+      text-align: center;
+      background: rgba(10, 26, 15, 0.55);
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* ================== MOUSE SENSITIVITY CONTROL ================== */
+    .sens-box {
+      width: 100%;
+      background: rgba(10, 28, 18, 0.72);
+      border: 2px solid rgba(255, 224, 125, 0.45);
+      border-radius: 18px;
+      padding: 9px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .sens-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sens-title {
+      font-family: 'Lilita One', cursive;
+      font-size: 15px;
+      color: #fff5cc;
+      letter-spacing: 0.3px;
+    }
+
+    .sens-readout {
+      font-family: 'Lilita One', cursive;
+      font-size: 14px;
+      color: #9ef6ff;
+      background: rgba(14, 42, 54, 0.85);
+      border: 1.5px solid rgba(125, 245, 255, 0.45);
+      border-radius: 999px;
+      padding: 2px 10px;
+    }
+
+    .sens-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sens-presets {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .sens-preset-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(16, 38, 22, 0.9);
+      border: 2px solid rgba(185, 239, 157, 0.38);
+      border-radius: 12px;
+      padding: 5px 10px;
+      min-height: 36px;
+      color: #e6fae0;
+      font-family: 'Lilita One', cursive;
+      font-size: 13px;
+      letter-spacing: 0.2px;
+      transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .sens-preset-btn:hover { transform: translateY(-1px); border-color: #ffe07d; }
+    .sens-preset-btn.selected {
+      background: linear-gradient(180deg, rgba(64, 152, 74, 0.95), rgba(32, 98, 44, 0.98));
+      border-color: #ffea75;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(255, 234, 117, 0.3);
+    }
+
+    .sens-slider-wrap {
+      flex: 1 1 150px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sens-slider {
+      pointer-events: auto;
+      cursor: pointer;
+      flex: 1;
+      height: 10px;
+      accent-color: #ffd447;
+    }
+
+    /* ================== ROSTER PICKER MODAL ================== */
+    #roster-modal {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 24, 14, 0.72);
+      padding: 16px;
+      pointer-events: auto;
+      z-index: 30;
+    }
+
+    .roster-panel {
+      width: min(720px, 96vw);
+      max-height: 86dvh;
+      background: rgba(24, 52, 30, 0.96);
+      border: 3px solid #ffe07d;
+      border-radius: 24px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+
+    .roster-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .roster-header h2 {
+      margin: 0;
+      font-family: 'Lilita One', cursive;
+      font-size: 24px;
+      color: #fff3b8;
+    }
+
+    .roster-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+      gap: 8px;
+      overflow-y: auto;
+      padding: 4px 2px;
+    }
+
+    .critter-chip {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      min-height: 44px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      background: rgba(14, 34, 20, 0.78);
+      color: #e8f8e2;
+      font-family: 'Varela Round', sans-serif;
+      font-size: 13px;
+      text-align: left;
+    }
+    .critter-chip.selected {
+      background: rgba(66, 154, 72, 0.9);
+      border-color: #ffe87a;
+      color: #ffffff;
+    }
+    .critter-emoji { font-size: 20px; flex-shrink: 0; }
+
+    /* ================== GAMEPLAY HUD ================== */
+    #hud {
+      position: absolute;
+      inset: 0;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .hud-pill {
+      background: rgba(14, 34, 20, 0.78);
+      border: 2px solid rgba(255, 232, 140, 0.6);
+      border-radius: 18px;
+      padding: 7px 14px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .hud-tier-compact {
+      display: none;
+    }
+
+    .hud-pill.ally-pill {
+      border-color: rgba(84, 240, 255, 0.75);
+      background: rgba(10, 42, 52, 0.82);
+    }
+
+    .hud-center-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .hud-stat-val {
+      font-family: 'Lilita One', cursive;
+      font-size: 20px;
+      color: #fff3b0;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .hud-icon-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 232, 140, 0.65);
+      background: rgba(14, 34, 20, 0.82);
+      color: #fffef7;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32);
+    }
+
+    .hud-top-right {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Compact Circular Line-of-Sight Radar (top-right below buttons) */
+    #radar-wrap {
+      position: fixed;
+      top: max(68px, calc(env(safe-area-inset-top) + 56px));
+      right: max(16px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+    #radar-canvas {
+      width: 122px;
+      height: 122px;
+      border-radius: 50%;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+      display: block;
+    }
+    .radar-label {
+      font-family: 'Lilita One', cursive;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      color: #fff6c8;
+      background: rgba(12, 30, 18, 0.82);
+      border: 1.5px solid rgba(255, 224, 125, 0.55);
+      border-radius: 999px;
+      padding: 2px 9px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Active Power-Ups Bar */
+    #powerup-bar {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .pu-badge {
+      background: rgba(12, 28, 18, 0.86);
+      border: 2px solid #ffe07d;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-family: 'Lilita One', cursive;
+      font-size: 15px;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Crosshair & Hitmarker */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 30px;
+      height: 30px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .ch-ring {
+      position: absolute;
+      inset: 3px;
+      border: 2.5px solid rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.65);
+      transition: transform 0.08s ease, border-color 0.08s ease;
+    }
+    .ch-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      background: #ff4763;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    }
+    #crosshair.hit .ch-ring {
+      transform: scale(1.45);
+      border-color: #ffe866;
+    }
+
+    /* Center Toast Callouts */
+    #toast-banner {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(92vw, 720px);
+      font-family: 'Lilita One', cursive;
+      font-size: clamp(18px, 3.6vw, 34px);
+      line-height: 1.15;
+      color: #fff6c2;
+      text-shadow: 0 3px 0 #b8223d, 0 6px 14px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      text-align: center;
+      white-space: normal;
+    }
+    #toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-6px);
+    }
+
+    /* Aim / Bush prompt */
+    #action-prompt {
+      position: fixed;
+      top: 62%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 34, 20, 0.82);
+      border: 2px solid #ffe07d;
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 14px;
+      color: #fff7cf;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    /* Bottom HUD row */
+    .hud-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .health-panel, .ammo-panel {
+      background: rgba(14, 34, 20, 0.82);
+      border: 2px solid rgba(255, 232, 140, 0.65);
+      border-radius: 20px;
+      padding: 10px 14px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+      min-width: 195px;
+    }
+
+    .panel-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: #dcf7d0;
+      margin-bottom: 5px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 15px;
+      background: rgba(0, 0, 0, 0.48);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+    }
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #42d96b, #8ff052);
+      border-radius: 999px;
+      transition: width 0.14s ease, background 0.2s ease;
+    }
+    .shield-track {
+      width: 100%;
+      height: 9px;
+      margin-top: 5px;
+      background: rgba(0, 0, 0, 0.48);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(84, 240, 255, 0.55);
+    }
+    .shield-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #24c6ff, #80f5ff);
+      border-radius: 999px;
+      transition: width 0.14s ease;
+    }
+
+    .ammo-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ammo-big {
+      font-family: 'Lilita One', cursive;
+      font-size: 28px;
+      line-height: 1;
+      color: #fff6d0;
+    }
+    .ammo-sub {
+      font-size: 13px;
+      color: #c8f2ba;
+    }
+
+    /* Screen hit vignette */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle, transparent 52%, rgba(255, 48, 86, 0.55) 100%);
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+
+    /* ================== PAUSE & GAMEOVER MODALS ================== */
+    #pause-overlay, #gameover-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 26, 15, 0.68);
+      padding: 16px;
+      pointer-events: auto;
+      z-index: 25;
+    }
+
+    .modal-card {
+      width: min(500px, 94vw);
+      background: rgba(24, 52, 30, 0.94);
+      border: 3px solid #ffe07d;
+      border-radius: 26px;
+      padding: 22px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-family: 'Lilita One', cursive;
+      font-size: clamp(28px, 5vw, 42px);
+      color: #fff5c8;
+      text-shadow: 0 3px 0 #b8223d;
+    }
+
+    .stars-row {
+      font-size: 36px;
+      letter-spacing: 6px;
+      line-height: 1;
+    }
+
+    .score-grid {
+      width: 100%;
+      background: rgba(10, 26, 15, 0.62);
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 15px;
+    }
+    .score-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .score-line.total {
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-top: 8px;
+      margin-top: 2px;
+      font-family: 'Lilita One', cursive;
+      font-size: 22px;
+      color: #ffe875;
+    }
+
+    /* Mobile & narrow layout refinements */
+    @media (max-width: 720px) {
+      #title-screen {
+        justify-content: flex-start;
+        padding: max(60px, calc(env(safe-area-inset-top) + 48px)) max(10px, env(safe-area-inset-right)) max(16px, calc(env(safe-area-inset-bottom) + 12px)) max(10px, env(safe-area-inset-left));
+      }
+      .title-card {
+        margin-top: auto;
+        margin-bottom: 4px;
+        width: min(760px, 94vw);
+        padding: 13px 13px 15px;
+        gap: 9px;
+        border-radius: 22px;
+      }
+      .game-title { font-size: clamp(23px, 6.5vw, 34px); }
+      .game-subtitle { font-size: 12.5px; line-height: 1.25; }
+      .biome-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .biome-btn { padding: 6px 8px; gap: 2px; border-radius: 13px; min-height: 44px; }
+      .biome-icon { font-size: 18px; }
+      .biome-name { font-size: 13.5px; }
+      .biome-ammo { font-size: 11px; }
+      .tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .tier-btn { padding: 6px 6px; gap: 2px; border-radius: 13px; min-height: 44px; }
+      .tier-icon { font-size: 18px; }
+      .tier-name { font-size: 13px; line-height: 1.15; }
+      .tier-meta { font-size: 11px; }
+      .team-sliders-box { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .team-slider-card { padding: 7px 9px 8px; gap: 4px; border-radius: 13px; }
+      .team-slider-title { font-size: 13px; }
+      .team-slider-badge { font-size: 11.5px; padding: 1px 7px; }
+      .sens-box { padding: 7px 10px; gap: 5px; border-radius: 14px; }
+      .sens-title { font-size: 13px; }
+      .sens-readout { font-size: 11.5px; padding: 1px 8px; }
+      .sens-controls { gap: 6px; }
+      .sens-preset-btn { padding: 4px 8px; min-height: 34px; font-size: 12px; border-radius: 10px; }
+      .title-actions { gap: 8px; }
+      .btn-primary { font-size: 19px; padding: 9px 22px; min-height: 46px; }
+      .btn-secondary { font-size: 14px; padding: 8px 14px; min-height: 44px; }
+      .controls-hint { font-size: 11.5px; padding: 6px 10px; line-height: 1.3; border-radius: 14px; }
+
+      #pause-overlay, #gameover-overlay, #roster-modal {
+        align-items: flex-end;
+        padding: max(60px, calc(env(safe-area-inset-top) + 48px)) 12px max(24px, calc(env(safe-area-inset-bottom) + 18px));
+      }
+      .modal-card {
+        padding: 18px 16px;
+        gap: 10px;
+        border-radius: 22px;
+      }
+      .roster-panel {
+        max-height: 78dvh;
+        padding: 14px;
+        border-radius: 20px;
+      }
+
+      /* Sleek single-line top HUD bar on narrow/mobile screens */
+      #hud {
+        padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      }
+      .hud-top {
+        gap: 4px;
+        flex-wrap: nowrap;
+        align-items: center;
+      }
+      .hud-center-pills {
+        gap: 4px;
+        flex-wrap: nowrap;
+        min-width: 0;
+      }
+      .hud-pill {
+        padding: 5px 7px;
+        gap: 4px;
+        font-size: 12px;
+        border-radius: 12px;
+        white-space: nowrap;
+      }
+      .hud-stat-val { font-size: 14px; }
+      .hud-biome-label,
+      .hud-tier-full,
+      .hud-verbose-label {
+        display: none;
+      }
+      .hud-tier-compact {
+        display: inline;
+        font-family: 'Lilita One', cursive;
+        font-size: 14px;
+        color: #fff3b0;
+      }
+      .hud-top-right { gap: 4px; }
+      .hud-icon-btn { width: 42px; height: 42px; font-size: 18px; border-radius: 12px; }
+      #radar-wrap {
+        top: max(60px, calc(env(safe-area-inset-top) + 52px));
+        right: max(8px, env(safe-area-inset-right));
+      }
+      #radar-canvas { width: 90px; height: 90px; }
+      .health-panel, .ammo-panel { flex: 1 1 0; min-width: 0; padding: 7px 10px; border-radius: 15px; }
+      .panel-label { font-size: 10.5px; gap: 4px; margin-bottom: 4px; white-space: nowrap; }
+      .ammo-big { font-size: 21px; }
+      .ammo-sub { font-size: 11px; white-space: nowrap; }
+    }
+    @media (max-height: 520px) {
+      #title-screen { justify-content: flex-start; padding: 6px 12px; gap: 4px; }
+      .title-card { margin-top: 0; padding: 8px 14px 10px; gap: 6px; border-radius: 18px; }
+      .game-title { font-size: 26px; }
+      .game-subtitle { display: none; }
+      .biome-btn, .tier-btn { padding: 4px 6px; min-height: 36px; border-radius: 11px; gap: 1px; }
+      .biome-icon, .tier-icon { font-size: 16px; }
+      .biome-name, .tier-name { font-size: 12px; }
+      .biome-ammo, .tier-meta { font-size: 10px; }
+      .team-sliders-box { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .team-slider-card { padding: 4px 10px 6px; gap: 2px; border-radius: 12px; }
+      .team-slider-title, .team-slider-badge { font-size: 12px; }
+      .sens-box { padding: 4px 10px; gap: 3px; border-radius: 12px; }
+      .sens-title, .sens-readout { font-size: 12px; }
+      .sens-preset-btn { padding: 3px 8px; min-height: 28px; font-size: 11px; }
+      .btn-primary { font-size: 18px; padding: 7px 22px; min-height: 44px; }
+      .btn-secondary { font-size: 14px; padding: 6px 14px; min-height: 44px; }
+      .controls-hint { display: none; }
+      #toast-banner { top: 15%; font-size: clamp(15px, 2.6vw, 20px); max-width: min(54vw, 420px); }
+    }
+    @media (pointer: coarse) {
+      /* Keep bottom HUD compact in the bottom-center safe strip between left D-pad & right buttons */
+      .hud-bottom {
+        align-items: flex-end;
+        justify-content: center;
+        gap: 8px;
+        margin-bottom: 2px;
+        padding: 0 112px;
+      }
+      .health-panel, .ammo-panel {
+        min-width: 128px;
+        padding: 5px 9px;
+        border-radius: 14px;
+      }
+      .panel-label { font-size: 11px; gap: 6px; margin-bottom: 3px; white-space: nowrap; }
+      .bar-track { height: 10px; }
+      .ammo-big { font-size: 19px; }
+      .ammo-sub { font-size: 11px; white-space: nowrap; }
+      .hud-top {
+        padding-left: 48px;
+      }
+      .hud-icon-btn {
+        width: 44px;
+        height: 44px;
+      }
+      #radar-canvas {
+        width: 86px;
+        height: 86px;
+      }
+      .radar-label {
+        font-size: 10px;
+        padding: 1px 7px;
+      }
+    }
+    @media (pointer: coarse) and (max-width: 520px) {
+      .hud-bottom {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-end;
+        gap: 5px;
+        width: min(226px, calc(100% - 132px));
+        margin-left: auto;
+        margin-bottom: 0;
+        padding: 0;
+      }
+      .health-panel, .ammo-panel {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+        padding: 5px 9px;
+        border-radius: 13px;
+      }
+      .panel-label {
+        font-size: 10.5px;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+      .panel-label > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .bar-track { height: 9px; }
+      .ammo-big { font-size: 18px; }
+      .ammo-sub { font-size: 11px; }
+      .hud-pill {
+        padding: 4px 6px;
+        gap: 3px;
+        font-size: 11.5px;
+      }
+      .hud-stat-val,
+      .hud-tier-compact {
+        font-size: 13.5px;
+      }
+    }
+
+    /* ================== MOBILE RIGHT-THUMB AIM ZONE & FLOATING ACTION CLUSTER ================== */
+    #touch-aim-zone {
+      position: fixed;
+      left: 38%;
+      right: 0;
+      top: max(68px, calc(env(safe-area-inset-top) + 58px));
+      bottom: 0;
+      z-index: 9998;
+      pointer-events: auto;
+      touch-action: none;
+      display: none;
+    }
+
+    body.mobile-controls-active #touch-aim-zone {
+      display: block;
+    }
+
+    #mobile-action-controls {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      z-index: 10000;
+      pointer-events: none;
+      display: none;
+      touch-action: none;
+      overflow: visible;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+      will-change: transform, opacity;
+    }
+
+    body.mobile-controls-active #mobile-action-controls {
+      display: block;
+      opacity: 0.82;
+    }
+
+    #mobile-action-controls.aiming {
+      opacity: 0.28;
+    }
+    #mobile-action-controls.aiming .touch-action-btn {
+      pointer-events: none;
+    }
+
+    .touch-action-btn {
+      position: absolute;
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      color: #ffffff;
+      font-family: 'Lilita One', cursive;
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.28);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.08s ease;
+      cursor: pointer;
+    }
+
+    #btn-touch-fire {
+      left: -40px;
+      top: -40px;
+      width: 80px;
+      height: 80px;
+      border: 3px solid rgba(255, 243, 176, 0.92);
+      background: radial-gradient(circle at 35% 30%, rgba(255, 108, 124, 0.92), rgba(210, 34, 62, 0.92));
+    }
+
+    #btn-touch-fire.active {
+      transform: scale(1.08);
+      border-color: #ffe866;
+      box-shadow: 0 0 0 5px rgba(255, 232, 102, 0.35), 0 8px 20px rgba(0, 0, 0, 0.48);
+    }
+
+    .touch-fire-icon {
+      font-size: 24px;
+      line-height: 1;
+    }
+    .touch-fire-label {
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      line-height: 1;
+    }
+    .touch-fire-sub {
+      font-family: 'Varela Round', sans-serif;
+      font-size: 9px;
+      color: #fff3b8;
+      letter-spacing: 0.3px;
+      line-height: 1;
+      opacity: 0.92;
+    }
+
+    #btn-touch-jump {
+      left: -27px;
+      top: -108px;
+      width: 54px;
+      height: 54px;
+      border: 2.5px solid rgba(185, 244, 158, 0.88);
+      background: linear-gradient(180deg, rgba(56, 156, 72, 0.86), rgba(26, 92, 42, 0.9));
+    }
+
+    #btn-touch-reload {
+      left: -106px;
+      top: -26px;
+      width: 52px;
+      height: 52px;
+      border: 2.5px solid rgba(138, 236, 255, 0.88);
+      background: linear-gradient(180deg, rgba(36, 134, 162, 0.86), rgba(18, 76, 98, 0.9));
+    }
+
+    #btn-touch-jump.active,
+    #btn-touch-reload.active {
+      transform: scale(0.93);
+      border-color: #ffe866;
+    }
+
+    .touch-sec-icon {
+      font-size: 17px;
+      line-height: 1;
+    }
+    .touch-sec-label {
+      font-size: 10px;
+      letter-spacing: 0.3px;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="ui-root">
+    <div id="damage-flash"></div>
+
+    <!-- TITLE SCREEN -->
+    <div id="title-screen">
+      <div class="title-card">
+        <h1 class="game-title">🍓 BERRY BLASTER WOODS</h1>
+        <p class="game-subtitle" id="title-subtitle">
+          Sunlit berry woods with fallen logs, creek bridges &amp; bounce mushrooms!
+        </p>
+
+        <div class="biome-grid" id="biome-grid"></div>
+        <div class="tier-grid" id="tier-grid"></div>
+
+        <div class="team-sliders-box" id="team-sliders-box">
+          <div class="team-slider-card ally-card">
+            <div class="team-slider-head">
+              <span class="team-slider-title">🔵 Allies</span>
+              <span class="team-slider-badge" id="allies-readout">0 (Solo)</span>
+            </div>
+            <input type="range" class="team-range" id="allies-slider" min="0" max="8" step="1" value="0" aria-label="Number of Allies">
+          </div>
+          <div class="team-slider-card enemy-card">
+            <div class="team-slider-head">
+              <span class="team-slider-title">🔴 Enemies</span>
+              <span class="team-slider-badge" id="enemies-readout">5 Enemies</span>
+            </div>
+            <input type="range" class="team-range" id="enemies-slider" min="1" max="16" step="1" value="5" aria-label="Number of Enemies">
+          </div>
+        </div>
+
+        <div class="sens-box" id="title-sens-box">
+          <div class="sens-header">
+            <span class="sens-title">🎯 Mouse Sensitivity (Aim Speed)</span>
+            <span class="sens-readout" id="title-sens-readout">100% (🦊 Medium)</span>
+          </div>
+          <div class="sens-controls">
+            <div class="sens-presets">
+              <button type="button" class="sens-preset-btn" data-preset="low">🐢 Slow</button>
+              <button type="button" class="sens-preset-btn selected" data-preset="medium">🦊 Medium</button>
+              <button type="button" class="sens-preset-btn" data-preset="high">🐇 Fast</button>
+            </div>
+            <div class="sens-slider-wrap">
+              <input type="range" class="sens-slider" id="title-sens-slider" min="0.25" max="2.0" step="0.05" value="1.0" aria-label="Mouse Sensitivity">
+            </div>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-start" class="btn-primary" data-gate="loading" disabled>LOADING...</button>
+          <button id="btn-roster" class="btn-secondary">🌲 Critters (20/20)</button>
+        </div>
+
+        <div class="controls-hint" id="controls-hint">
+          WASD: Move • Mouse: Aim &amp; Blast • Space: Jump (Auto-Jumps Low Obstacles) • Walk Into Nodes to Switch &amp; Refill Ammo!
+        </div>
+      </div>
+    </div>
+
+    <!-- BIOME CRITTERS ROSTER MODAL -->
+    <div id="roster-modal" class="hidden">
+      <div class="roster-panel">
+        <div class="roster-header">
+          <h2 id="roster-title">🌲 Pick Your Forest Critters (20)</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-roster-all" class="btn-secondary">Select All</button>
+            <button id="btn-roster-none" class="btn-secondary">Deselect All</button>
+            <button id="btn-roster-close" class="btn-primary" style="font-size:18px; padding:8px 20px; min-height:44px;">Done</button>
+          </div>
+        </div>
+        <div class="roster-grid" id="roster-grid"></div>
+      </div>
+    </div>
+
+    <!-- LIVE GAMEPLAY HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-pill" id="hud-tier-pill">
+          <span id="hud-tier-icon">🍓</span>
+          <span id="hud-tier-name">Tier 1: Wild Critters</span>
+        </div>
+
+        <div class="hud-center-pills">
+          <div class="hud-pill">
+            <span>🐾<span class="hud-verbose-label"> Left:</span></span>
+            <span class="hud-stat-val" id="hud-remaining">5/5</span>
+          </div>
+          <div class="hud-pill ally-pill hidden" id="hud-ally-pill">
+            <span>🤝<span class="hud-verbose-label"> Allies:</span></span>
+            <span class="hud-stat-val" id="hud-allies">0</span>
+          </div>
+          <div class="hud-pill">
+            <span>⏱️</span>
+            <span class="hud-stat-val" id="hud-timer">2:15</span>
+          </div>
+          <div class="hud-pill">
+            <span>⭐</span>
+            <span class="hud-stat-val" id="hud-score">0</span>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <button class="hud-icon-btn" id="btn-mute" title="Toggle Audio">🔊</button>
+          <button class="hud-icon-btn" id="btn-pause" title="Pause">⏸️</button>
+        </div>
+      </div>
+
+      <div id="radar-wrap" aria-label="Line of sight radar">
+        <canvas id="radar-canvas" width="136" height="136"></canvas>
+        <div class="radar-label">👁️ SIGHT RADAR</div>
+      </div>
+
+      <div id="powerup-bar"></div>
+
+      <div id="crosshair">
+        <div class="ch-ring"></div>
+        <div class="ch-dot"></div>
+      </div>
+
+      <div id="toast-banner"></div>
+      <div id="action-prompt" class="hidden"></div>
+
+      <div class="hud-bottom">
+        <div class="health-panel">
+          <div class="panel-label">
+            <span>❤️ Ranger Energy</span>
+            <strong id="hud-hp-text">120 / 120</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" id="hud-hp-bar"></div>
+          </div>
+          <div class="shield-track hidden" id="hud-shield-track">
+            <div class="shield-fill" id="hud-shield-bar"></div>
+          </div>
+        </div>
+
+        <div class="ammo-panel">
+          <div class="panel-label">
+            <span id="hud-ammo-name">🍓 Strawberries</span>
+            <span id="hud-ammo-hint">Walk Into Bushes to Refill!</span>
+          </div>
+          <div class="ammo-row">
+            <span class="ammo-big" id="hud-ammo-mag">12 / 12</span>
+            <span class="ammo-sub" id="hud-ammo-res">Bag: 36</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE RIGHT-THUMB AIM ZONE & FLOATING ACTION CLUSTER -->
+    <div id="touch-aim-zone" aria-label="Drag to aim camera"></div>
+    <div id="mobile-action-controls" aria-label="Mobile action controls">
+      <button type="button" id="btn-touch-jump" class="touch-action-btn" aria-label="Jump">
+        <span class="touch-sec-icon">⬆️</span>
+        <span class="touch-sec-label">JUMP</span>
+      </button>
+      <button type="button" id="btn-touch-reload" class="touch-action-btn" aria-label="Reload">
+        <span class="touch-sec-icon">🔄</span>
+        <span class="touch-sec-label">RELOAD</span>
+      </button>
+      <button type="button" id="btn-touch-fire" class="touch-action-btn" aria-label="Tap to shoot or drag to aim">
+        <span class="touch-fire-icon">🍓</span>
+        <span class="touch-fire-label">BLAST</span>
+        <span class="touch-fire-sub">TAP</span>
+      </button>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pause-overlay" class="hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">PAUSED</h2>
+        <p class="game-subtitle">Take a breather in the sunny woods!</p>
+        <div class="sens-box" id="pause-sens-box">
+          <div class="sens-header">
+            <span class="sens-title">🎯 Mouse Sensitivity (Aim Speed)</span>
+            <span class="sens-readout" id="pause-sens-readout">100% (🦊 Medium)</span>
+          </div>
+          <div class="sens-controls">
+            <div class="sens-presets">
+              <button type="button" class="sens-preset-btn" data-preset="low">🐢 Slow</button>
+              <button type="button" class="sens-preset-btn selected" data-preset="medium">🦊 Medium</button>
+              <button type="button" class="sens-preset-btn" data-preset="high">🐇 Fast</button>
+            </div>
+            <div class="sens-slider-wrap">
+              <input type="range" class="sens-slider" id="pause-sens-slider" min="0.25" max="2.0" step="0.05" value="1.0" aria-label="Mouse Sensitivity">
+            </div>
+          </div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-resume" class="btn-primary">RESUME</button>
+          <button id="btn-pause-restart" class="btn-secondary">Restart Round</button>
+          <button id="btn-pause-menu" class="btn-secondary">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAMEOVER / VICTORY OVERLAY -->
+    <div id="gameover-overlay" class="hidden">
+      <div class="modal-card">
+        <h2 class="modal-title" id="go-title">WOODS CLEARED!</h2>
+        <div class="stars-row" id="go-stars">⭐⭐⭐</div>
+        <p class="game-subtitle" id="go-subtitle">Every critter got a juicy berry tag!</p>
+        <div class="score-grid">
+          <div class="score-line"><span>Critters Tagged</span><strong id="go-tagged">8 / 8</strong></div>
+          <div class="score-line"><span>Time Taken</span><strong id="go-time">0:42</strong></div>
+          <div class="score-line"><span>Speed Bonus</span><strong id="go-time-bonus">+1170</strong></div>
+          <div class="score-line"><span>Best Score</span><strong id="go-best">0</strong></div>
+          <div class="score-line total"><span>TOTAL SCORE</span><span id="go-total">0</span></div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-next-tier" class="btn-primary">NEXT TIER</button>
+          <button id="btn-play-again" class="btn-secondary">Play Again</button>
+          <button id="btn-go-menu" class="btn-secondary">Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
